@@ -173,26 +173,71 @@ def _fin(x, default):
     return x if math.isfinite(x) else default
 
 
+def _downsample_minmax_indices(data, max_points):
+    """保峰降采样（Min-Max）：强制保留首尾点，中间分段保留每段局部最小值与最大值索引。"""
+    n = len(data)
+    limit = int(max_points)
+    if limit <= 0 or n <= limit:
+        return list(range(n))
+    if limit == 1:
+        return [0]
+    if limit == 2:
+        return [0, n - 1]
+
+    idx = [0]
+    inner_n = n - 2
+    buckets = max(1, (limit - 2) // 2)
+    step = inner_n / float(buckets)
+    for b in range(buckets):
+        lo = 1 + int(b * step)
+        hi = 1 + int((b + 1) * step)
+        if b == buckets - 1:
+            hi = n - 1
+        if lo >= hi:
+            continue
+        min_i = max_i = lo
+        min_v = max_v = data[lo]
+        for i in range(lo + 1, hi):
+            v = data[i]
+            if v < min_v:
+                min_v, min_i = v, i
+            elif v > max_v:
+                max_v, max_i = v, i
+        if min_i == max_i:
+            idx.append(min_i)
+        elif min_i < max_i:
+            idx.append(min_i)
+            idx.append(max_i)
+        else:
+            idx.append(max_i)
+            idx.append(min_i)
+    idx.append(n - 1)
+    return idx
+
+
 def to_series(info, raw_only=False, max_points=None):
     """返回 (时间秒, 时间显示值, 原始值, 微伏, 显示值) 五个列表。
-    max_points：超过时在展开成列表之前就等间隔抽点，内存占用与点数上限成正比。"""
-    sp = _fin(info["sample_period"], 0.0) or _fin(info["base_freq"], 0.0)
-    delay = _fin(info["delay"], 0.0)
-    um = _fin(info["unit_mult"], 1.0) or 1.0
-    ym = _fin(info["y_mult"], 1.0) or 1.0
-    xm = _fin(info["x_mult"], 1.0) or 1.0
+    max_points：超过时在展开成列表之前做 Min-Max 保峰降采样，强制保留首尾点。"""
+    sp = _fin(info.get("sample_period"), 0.0)
+    if sp <= 0.0:
+        bf = _fin(info.get("base_freq"), 0.0)
+        sp = (1.0 / bf) if bf > 0.0 else 0.0
+    delay = _fin(info.get("delay"), 0.0)
+    um = _fin(info.get("unit_mult"), 1.0) or 1.0
+    ym = _fin(info.get("y_mult"), 1.0) or 1.0
+    cf = _fin(info.get("conversion_factor"), 1.0) or 1.0
+    xm = _fin(info.get("x_mult"), 1.0) or 1.0
     data = info["data"]
     n = len(data)
     if max_points and n > max_points:
-        step = n / float(max_points)
-        idx = [int(k * step) for k in range(int(max_points))]
+        idx = _downsample_minmax_indices(data, max_points)
     else:
         idx = range(n)
     raw = [data[i] for i in idx]
     t = [delay + i * sp for i in idx] if sp else [float(i) for i in idx]
     tx = [v * xm for v in t]
     uv = [v * um for v in raw]
-    val = [v * ym for v in uv]
+    val = [v * ym * cf for v in uv]
     return t, tx, raw, uv, val
 
 

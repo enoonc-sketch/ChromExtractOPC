@@ -125,13 +125,34 @@ def make_ssl_context(cert_p, key_p):
     return ctx
 
 
+def _sanitize_probes(probes):
+    """剥离设备检测配置中的加密/明文密码，仅保留是否已设置的布尔标志。"""
+    out = []
+    for item in (probes or []):
+        if not isinstance(item, dict):
+            continue
+        p = dict(item)
+        params = dict(p.get("params") or {})
+        has_pw = bool(params.pop("password_enc", None) or params.pop("password", None))
+        if p.get("kind") == "opcua":
+            params["password_set"] = has_pw
+        p["params"] = params
+        out.append(p)
+    return out
+
+
 def _public_view(raw, cfg_mod):
-    """返回给前端的配置（合并默认值；不含密码哈希）。"""
+    """返回给前端的配置（合并默认值；不含密码哈希、SMTP 密码与设备检测密文）。"""
     view = dict(cfg_mod.DEFAULT_CONFIG)
     view.update({k: v for k, v in raw.items() if k not in ("users", "smtp_password")})
     view.pop("smtp_password", None)
     view["smtp_password_set"] = bool(raw.get("smtp_password"))
     view["users"] = sorted((raw.get("users") or {}).keys())
+    if "alert_probes" in view:
+        view["alert_probes"] = _sanitize_probes(view.get("alert_probes"))
+    for k, v in list(view.items()):
+        if isinstance(v, str) and v.startswith("dpapi:"):
+            view[k] = ""
     for k in ("web_ui", "web_host", "web_port", "web_https", "web_cert_file", "web_key_file"):
         view.setdefault(k, cfg_mod.DEFAULT_CONFIG.get(k))
     return view

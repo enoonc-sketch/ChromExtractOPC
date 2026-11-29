@@ -405,6 +405,8 @@ class ModbusForwarder:
             return dict(self._regs), self._max_addr
 
     def start(self):
+        if is_public_bind(self.host) and not self.allow:
+            raise MapError("安全限制：Modbus TCP 绑定对外地址（%s）时必须先配置来源 IP 白名单（modbus_server_allow），已拒绝启动。" % self.host)
         fam = socket.AF_INET6 if ":" in self.host else socket.AF_INET
         s = socket.socket(fam, socket.SOCK_STREAM)
         try:

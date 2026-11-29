@@ -2826,6 +2826,20 @@ class V32Mixin:
         tk = self.tk
         tab = tk.Frame(nb)
         nb.add(tab, text=tr("总览"))
+        # 安全风险横幅：有“风险/注意”体检项时常驻在总览顶部，点击跳去安全页一键加固
+        pal = self._pal
+        self.sec_banner_var = tk.StringVar(value="")
+        banner = tk.Frame(tab, bg=pal["danger_bg"], highlightthickness=1,
+                          highlightbackground=pal["border"])
+        theme.set_roles(banner, background="danger_bg", highlightbackground="border")
+        self.sec_banner = banner
+        blab = tk.Label(banner, textvariable=self.sec_banner_var, bg=pal["danger_bg"],
+                        fg=pal["text"], anchor="w", justify="left", wraplength=860)
+        blab.pack(side="left", fill="x", expand=True, padx=8, pady=6)
+        theme.set_roles(blab, background="danger_bg", foreground="text")
+        self.sec_banner_label = blab
+        tk.Button(banner, text=tr("去加固…"),
+                  command=lambda: self._show_page("security")).pack(side="right", padx=4, pady=4)
         grid = tk.Frame(tab)
         grid.pack(fill="x", padx=self._px(10), pady=(self._px(8), self._px(4)))
         self._cards = {}
@@ -3145,6 +3159,7 @@ class DesktopWindow(V33Mixin, V32Mixin, V31Mixin):
         self._pump_log()
         self._poll_queue()
         self._refresh_sec(True)
+        self.root.after(800, self._maybe_security_prompt)   # 首次启动不安全时弹一次安全提醒
         self._poll_alerts()
         self._poll_probes()
         self._poll_stability()
@@ -3612,10 +3627,66 @@ class DesktopWindow(V33Mixin, V32Mixin, V31Mixin):
                         else tr("告警：无    ")) + (tr("[推送静默至 %s]    ") % snap["quiet"]["until"]
                                               if snap.get("quiet") else "") + text
             self.sec_var.set(text)
+            self._update_security_banner()
         except Exception:  # noqa
             pass
         if _sched and not self._closed:
             self.root.after(5000, lambda: self._refresh_sec(True))
+
+    def _update_security_banner(self):
+        """总览页顶部常驻安全风险横幅：有“风险/注意”体检项时显示，否则隐藏。
+        注意：Gemini 方向里写的是“检出‘风险’级条目（如 security=none 或 allow_anonymous）”，
+        但本地 security_report() 里这两项是“注意”级而非“风险”级——只按“风险”触发，
+        默认配置永远不会弹横幅，所以这里“风险”或“注意”都触发；有风险用红底，只有注意用黄底。"""
+        banner = getattr(self, "sec_banner", None)
+        if banner is None:
+            return
+        try:
+            report = self.sa.security_report(self.cfg)
+        except Exception:  # noqa
+            return
+        risk = [m for lv, m in report if lv == "风险"]
+        note = [m for lv, m in report if lv == "注意"]
+        if not risk and not note:
+            banner.pack_forget()
+            return
+        role = "danger_bg" if risk else "warning_bg"
+        pal = self._pal
+        banner.configure(bg=pal[role])
+        theme.set_roles(banner, background=role)
+        self.sec_banner_label.configure(bg=pal[role])
+        theme.set_roles(self.sec_banner_label, background=role)
+        head = tr("安全风险：%d 项风险、%d 项注意事项") % (len(risk), len(note)) if risk else \
+            tr("安全提示：%d 项注意事项") % len(note)
+        first = (risk or note)[0]
+        self.sec_banner_var.set("%s：%s" % (head, first))
+        banner.pack(fill="x", padx=self._px(10), pady=(self._px(8), 0), before=self._card_grid)
+
+    def _maybe_security_prompt(self):
+        """首次启动强提示：默认配置不安全时只弹一次，引导去“安全与账号”页一键加固。
+        标记文件写在程序目录（.security_prompted），不改 config.json 的结构。"""
+        if self._closed:
+            return
+        try:
+            base = self.cfg.get("_base_dir") or "."
+            marker = os.path.join(base, ".security_prompted")
+            if os.path.isfile(marker):
+                return
+            report = self.sa.security_report(self.cfg)
+            bad = [(lv, m) for lv, m in report if lv in ("风险", "注意")]
+            if not bad:
+                return
+            with open(marker, "w", encoding="utf-8") as f:
+                f.write("prompted\n")
+        except Exception:  # noqa
+            return
+        try:
+            msg = tr("当前配置存在安全风险：\n%s\n\n建议现在去“安全与账号”页一键加固（开启加密、关闭匿名访问）。") % \
+                "\n".join("· [%s] %s" % (lv, m) for lv, m in bad[:5])
+            if self.mb.askyesno(tr("安全提醒"), msg, parent=self.root):
+                self._show_page("security")
+        except Exception:  # noqa
+            pass
 
     # ---- 原图形窗口的快捷功能 ----
     def _open_security(self):

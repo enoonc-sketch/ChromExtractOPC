@@ -16,7 +16,7 @@
   "users": {},
   "allow_insecure_fallback": false,
   "trusted_client_certs_dir": "certs/trusted",
-  "remote_export": true,
+  "remote_export": false,
   "export_min_interval_sec": 10,
   "max_connections": 20,
   "max_trace_points": 2000000,

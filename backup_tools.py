@@ -31,6 +31,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import tempfile
 import zipfile
 from datetime import datetime
@@ -236,6 +237,10 @@ def export_backup(out_path, base_dir, cfg_path, password=None, include_logs=Fals
     plan = plan_export(base_dir, cfg_path, include_logs)
     if not plan["items"]:
         raise BackupError("没有找到可备份的文件（配置文件不存在）。")
+    warnings = list(plan["warnings"])
+    if not password and plan["private_keys"]:
+        warnings.append("警告：当前为未加密备份，但包含证书私钥（%s）。切勿通过不安全渠道传输或公开存放，强烈建议设置密码加密导出。"
+                        % "、".join(plan["private_keys"][:3]))
     entries, files, total = [], [], 0
     for arc, full in plan["items"]:
         try:
@@ -256,7 +261,7 @@ def export_backup(out_path, base_dir, cfg_path, password=None, include_logs=Fals
     manifest = {"app": APP_NAME, "format": FORMAT, "app_version": app_version(), "created": created,
                 "hostname": host, "machine_id": mid, "encrypted": False,
                 "include_logs": bool(include_logs), "note": str(note or "")[:200],
-                "smtp_dpapi": bool(plan["warnings"] and any("DPAPI" in w for w in plan["warnings"])),
+                "smtp_dpapi": bool(warnings and any("DPAPI" in w for w in warnings)),
                 "files": files}
     inner = _build_zip(entries, manifest)
     if password:
@@ -284,7 +289,7 @@ def export_backup(out_path, base_dir, cfg_path, password=None, include_logs=Fals
         f.write(blob)
     os.replace(tmp, out_path)
     return {"path": out_path, "files": len(files), "encrypted": bool(password),
-            "private_keys": plan["private_keys"], "warnings": plan["warnings"], "bytes": len(blob)}
+            "private_keys": plan["private_keys"], "warnings": warnings, "bytes": len(blob)}
 
 
 def default_backup_name(now=None, prefix="配置备份_"):
@@ -333,13 +338,17 @@ def _open_zip(path_or_bytes):
 
 
 def _safe_read_all(z):
-    """校验所有条目名与大小后读出：{名称: bytes}。"""
+    """校验所有条目名、符号链接与大小后读出：{名称: bytes}。"""
     infos = z.infolist()
     if len(infos) > LIMITS["entries"]:
         raise BackupError(M("备份包里的文件太多（%d 个）。", len(infos)))
     total = 0
+    actual_total = 0
     out = {}
     for info in infos:
+        mode = (info.external_attr >> 16) & 0xFFFF
+        if stat.S_ISLNK(mode):
+            raise BackupError(M("备份包里包含符号链接（软链）：%r，已拒绝还原。", info.filename[:120]))
         why = check_member_name(info.filename)
         if why:
             raise BackupError(M("备份包里有不安全的路径（%s）：%r，已拒绝还原。", why, info.filename[:120]))
@@ -358,6 +367,9 @@ def _safe_read_all(z):
             data = f.read(LIMITS["file"] + 1)
         if len(data) > LIMITS["file"] or len(data) != info.file_size:
             raise BackupError(M("备份包里的文件大小与记录不符：%s", info.filename))
+        actual_total += len(data)
+        if actual_total > LIMITS["total"]:
+            raise BackupError("备份包实际解压体积超出上限，已拒绝（可能是损坏或恶意文件）。")
         out[info.filename] = data
     return out
 
@@ -385,14 +397,19 @@ def _parse_manifest(data):
 
 def read_manifest(path_or_bytes):
     """只读外层 manifest（不需要密码）：用于显示备份信息、判断是否加密。"""
+    max_manifest = 4 * 1024 * 1024
     with _open_zip(path_or_bytes) as z:
         try:
             info = z.getinfo(MANIFEST)
         except KeyError:
             raise BackupError("备份包里没有 manifest.json。")
-        if info.file_size > 4 * 1024 * 1024:
+        if info.file_size > max_manifest:
             raise BackupError("manifest.json 太大。")
-        return _parse_manifest(z.read(MANIFEST))
+        with z.open(info) as f:
+            raw = f.read(max_manifest + 1)
+        if len(raw) > max_manifest:
+            raise BackupError("manifest.json 实际大小超出上限。")
+        return _parse_manifest(raw)
 
 
 def _decrypt(outer, payload, password):
@@ -524,9 +541,31 @@ def same_machine(manifest, machine=None):
     return bool(manifest.get("machine_id")) and manifest.get("machine_id") == mid
 
 
+def _clear_dpapi_fields(obj, prefix=""):
+    """递归清空配置中所有以 dpapi: 开头的本机加密字段，返回被清空的字段路径列表。"""
+    cleared = []
+    if isinstance(obj, dict):
+        for k, v in list(obj.items()):
+            path = "%s.%s" % (prefix, k) if prefix else str(k)
+            if isinstance(v, str) and v.startswith("dpapi:"):
+                obj[k] = ""
+                cleared.append(path)
+            elif isinstance(v, (dict, list)):
+                cleared.extend(_clear_dpapi_fields(v, path))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            path = "%s[%d]" % (prefix, i)
+            if isinstance(v, str) and v.startswith("dpapi:"):
+                obj[i] = ""
+                cleared.append(path)
+            elif isinstance(v, (dict, list)):
+                cleared.extend(_clear_dpapi_fields(v, path))
+    return cleared
+
+
 def inspect_backup(path, base_dir, cfg_path, password=None, include_logs=False, machine=None, now=None):
     """完整校验并生成预览（不写任何文件）。返回 dict：
-    manifest、actions [(动作, 包内路径, 本机路径)]、warnings、cross_machine、smtp_cleared。"""
+    manifest、actions [(动作, 包内路径, 本机路径)]、warnings、cross_machine、smtp_cleared、dpapi_cleared。"""
     m, files = load_backup(path, password)
     cfg_new = json.loads(files["config.json"].decode("utf-8-sig"))
     targets, lay = _targets(files, cfg_new, base_dir, cfg_path, include_logs, now)
@@ -538,11 +577,14 @@ def inspect_backup(path, base_dir, cfg_path, password=None, include_logs=False, 
         actions.append(("删除", "", full))
     cross = not same_machine(m, machine)
     warnings = []
-    smtp = str(cfg_new.get("smtp_password") or "")
-    smtp_clear = cross and smtp.startswith("dpapi:")
-    if smtp_clear:
-        warnings.append(M("备份来自另一台电脑（%s）：SMTP 密码是那台电脑加密的，这里无法解密，还原后会清空，"
-                          "请在“监控 › 告警 → 通知设置”里重新填写。", m.get("hostname") or "?"))
+    dpapi_cleared = _clear_dpapi_fields(json.loads(json.dumps(cfg_new))) if cross else []
+    smtp_clear = "smtp_password" in dpapi_cleared
+    if dpapi_cleared:
+        detail = "、".join(dpapi_cleared)
+        if "smtp_password" in dpapi_cleared:
+            detail += "（SMTP 密码请在“监控 › 告警 → 通知设置”里重新填写）"
+        warnings.append(M("备份来自另一台电脑（%s）：以下本机 DPAPI 加密字段无法解密，还原后会清空，请重新填写：%s。",
+                          m.get("hostname") or "?", detail))
     elif cross:
         warnings.append(M("备份来自另一台电脑（%s）。", m.get("hostname") or "?"))
     if any(a[1].startswith(("certs/", "trusted/")) and is_private_key(a[1], files.get(a[1], b"")) for a in actions):
@@ -553,7 +595,8 @@ def inspect_backup(path, base_dir, cfg_path, password=None, include_logs=False, 
     if lv < parse_version(app_version() or "0"):
         warnings.append(M("备份来自旧版本 %s，缺少的新配置项会使用默认值。", m.get("app_version")))
     return {"manifest": m, "actions": actions, "warnings": warnings, "cross_machine": cross,
-            "smtp_cleared": smtp_clear, "files": files, "targets": targets, "config": cfg_new}
+            "smtp_cleared": smtp_clear, "dpapi_cleared": dpapi_cleared,
+            "files": files, "targets": targets, "config": cfg_new}
 
 
 def list_auto_backups(base_dir):
@@ -603,12 +646,12 @@ def _validate_cfg(validate, cfg):
 def restore_backup(path, base_dir, cfg_path, password=None, include_logs=False, validate=None,
                    keep=DEFAULT_KEEP, machine=None, now=None, _after_write=None):
     """还原备份。validate(cfg_dict) 抛异常 = 配置不合法（通常传 server_app 的 normalize 校验）。
-    返回 {"auto_backup","written","removed","warnings","smtp_cleared","restart_needed"}。
+    返回 {"auto_backup","written","removed","warnings","smtp_cleared","dpapi_cleared","restart_needed"}。
     任何一步失败抛 BackupError，且磁盘上的文件恢复到还原前的状态。"""
     info = inspect_backup(path, base_dir, cfg_path, password, include_logs, machine, now)
-    cfg_new = dict(info["config"])
-    if info["smtp_cleared"]:
-        cfg_new["smtp_password"] = ""
+    cfg_new = json.loads(json.dumps(info["config"]))
+    if info["cross_machine"]:
+        _clear_dpapi_fields(cfg_new)
     _validate_cfg(validate, cfg_new)                      # 先校验，不合法一个文件都不动
     files, targets = info["files"], info["targets"]
     payload = {}
@@ -655,7 +698,8 @@ def restore_backup(path, base_dir, cfg_path, password=None, include_logs=False, 
     finally:
         shutil.rmtree(snap_dir, ignore_errors=True)
     return {"auto_backup": ab, "written": written, "removed": removals, "warnings": info["warnings"],
-            "smtp_cleared": info["smtp_cleared"], "restart_needed": True, "manifest": info["manifest"]}
+            "smtp_cleared": info["smtp_cleared"], "dpapi_cleared": info["dpapi_cleared"],
+            "restart_needed": True, "manifest": info["manifest"]}
 
 
 def _ensure(d):

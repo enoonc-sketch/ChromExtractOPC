@@ -95,7 +95,8 @@ class ParserHardening(unittest.TestCase):
         series = cc.to_series(info, max_points=20000)
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
-        self.assertEqual(len(series[0]), 20000)
+        self.assertLessEqual(len(series[0]), 20000)  # Min-Max 保峰降采样只保证“不超过上限”：
+        # 全零数据每段 min==max 只取 1 点（10001 点），不丢信息；旧实现恒返回恰好 20000 点
         self.assertLess(peak, 20 * 1024 * 1024, "抽点后内存峰值 %.1f MB 过大" % (peak / 1e6))
 
     def test_non_finite_values_are_neutralised(self):

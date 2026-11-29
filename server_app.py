@@ -90,7 +90,7 @@ DEFAULT_CONFIG = {
     "users": {},                      # {"用户名": "pbkdf2_sha256$..."}，用 --hash-password 生成
     "allow_insecure_fallback": False, # 加密模式下是否仍开放不加密端点（仅排障用）
     "trusted_client_certs_dir": "certs/trusted",  # 里面放了客户端证书就只允许这些客户端（加密模式）
-    "remote_export": True,            # 是否允许客户端远程调用 ExportCSV
+    "remote_export": False,            # 是否允许客户端远程调用 ExportCSV
     "export_min_interval_sec": 10,    # 远程导出最短间隔，防止被反复调用写满磁盘
     "max_connections": 20,            # 同时连接数上限
     "max_trace_points": 2000000,      # 单条谱图最多采样点数（超出视为损坏）
