@@ -52,7 +52,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 Name: "openatlogin"; Description: "登录 Windows 后自动打开程序窗口（可见的桌面窗口，不是后台服务）"; GroupDescription: "启动："; Flags: unchecked
 
 [Dirs]
-; 允许本机普通用户修改配置/日志（与原 安装.bat 的 icacls 一致）
+; 允许本机普通用户修改配置/日志（与原 install.bat 的 icacls 一致）
 Name: "{app}"; Permissions: users-modify
 Name: "{app}\data"
 Name: "{app}\logs"
@@ -65,20 +65,20 @@ Source: "{#Dist}\ChromExtractOPC.exe.sha256"; DestDir: "{app}"; Flags: ignorever
 Source: "{#Dist}\ChromExtractOPC-cli.exe.sha256"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 ; 升级时保留现场的配置文件；卸载时也不删（除非用户选择删除全部数据）
 Source: "..\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "..\启动图形界面.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\打开设置页面.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\安全管理.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\设置防火墙.bat"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\使用说明_OPCUA.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\安全检查报告.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\start-gui.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\open-settings.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\security.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\setup-firewall.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\OPCUA-Guide.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Security-Check-Report.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; WorkingDir: "{app}"
 Name: "{group}\打开窗口（不自动启动服务）"; Filename: "{app}\{#MyAppExe}"; Parameters: "--settings"; WorkingDir: "{app}"
-Name: "{group}\安全管理"; Filename: "{app}\安全管理.bat"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExe}"
+Name: "{group}\安全管理"; Filename: "{app}\security.bat"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExe}"
 Name: "{group}\运行日志"; Filename: "{app}\logs"
-Name: "{group}\使用说明"; Filename: "{app}\使用说明_OPCUA.md"
+Name: "{group}\使用说明"; Filename: "{app}\OPCUA-Guide.md"
 Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 ; 与程序窗口“常用设置 → 登录后自动打开窗口”创建的快捷方式同名（色谱提取 OPC UA 服务.lnk），两边开关的是同一个文件
@@ -170,7 +170,7 @@ begin
     '只允许指定的客户端访问 OPC UA 端口 4840（强烈建议）',
     '填 DCS / SCADA 所在的地址或网段，多个用英文逗号隔开，例如：' + #13#10 +
     '  192.168.1.0/24' + #13#10 + '  192.168.1.20,192.168.1.21' + #13#10 +
-    '留空 = 不修改防火墙（之后可运行 设置防火墙.bat）。');
+    '留空 = 不修改防火墙（之后可运行 setup-firewall.bat）。');
   FwPage.Add('允许访问的地址：', False);
 end;
 
@@ -241,7 +241,7 @@ begin
     if RunHidden(ExpandConstant('{sys}\netsh.exe'),
         'advfirewall firewall add rule name=' + Q(FwRule) +
         ' dir=in action=allow protocol=TCP localport=4840 remoteip=' + Fw + ' profile=any') <> 0 then
-      MsgBox('防火墙规则没设置成功，请稍后以管理员身份运行 设置防火墙.bat。', mbInformation, MB_OK);
+      MsgBox('防火墙规则没设置成功，请稍后以管理员身份运行 setup-firewall.bat。', mbInformation, MB_OK);
   end;
 end;
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-instance_lock.py —— 桌面程序单实例（v2.9 起替代 bgrun.py 中的同名功能）
+instance_lock.py —— 桌面程序单实例（v2.9 起独立维护单实例锁）
 
 同一台电脑只允许一个桌面窗口运行 OPC UA 服务，避免两个窗口抢 4840 端口、重复告警。
 Windows 上用命名互斥量（Global\\，无权限时退回 Local\\）；其它系统用锁文件。

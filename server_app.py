@@ -90,7 +90,7 @@ DEFAULT_CONFIG = {
     "users": {},                      # {"用户名": "pbkdf2_sha256$..."}，用 --hash-password 生成
     "allow_insecure_fallback": False, # 加密模式下是否仍开放不加密端点（仅排障用）
     "trusted_client_certs_dir": "certs/trusted",  # 里面放了客户端证书就只允许这些客户端（加密模式）
-    "remote_export": True,            # 是否允许客户端远程调用 ExportCSV
+    "remote_export": False,            # 是否允许客户端远程调用 ExportCSV
     "export_min_interval_sec": 10,    # 远程导出最短间隔，防止被反复调用写满磁盘
     "max_connections": 20,            # 同时连接数上限
     "max_trace_points": 2000000,      # 单条谱图最多采样点数（超出视为损坏）
@@ -880,6 +880,7 @@ class OpcUaApp:
                 await self.n_al_time.write_value(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         except Exception:  # noqa
             pass
+
     def _diag_age_uptime(self):
         now = time.monotonic()
         uptime = (now - self._server_start_monotonic) if self._server_start_monotonic else 0.0
@@ -2335,7 +2336,6 @@ def run_gui(cfg, start_service=True, minimized=False):
     return desktop_ui.run_desktop(cfg, start_service=start_service, minimized=minimized)
 
 
-
 def _own_console():
     """Windows 上，这个控制台窗口是不是只属于本程序（即双击 EXE 启动，而不是在 cmd 里运行）。
     单文件 EXE 会有"启动器+本体"两个进程共用一个窗口，所以允许 {自己, 父进程}。"""
@@ -2878,7 +2878,7 @@ def normalize_config(cfg, base_dir):
     for name, h in users.items():
         if not str(h).startswith("pbkdf2_sha256$"):
             raise ConfigError("用户 %r 的密码必须是哈希值，不能直接写明文。\n"
-                              "请不要手写：双击「安全管理.bat」，或运行 ChromExtractOPC.exe --add-user 用户名，"
+                              "请不要手写：双击「security.bat」，或运行 ChromExtractOPC.exe --add-user 用户名，"
                               "程序会自动生成并保存。" % name)
     cfg["users"] = users
     if not cfg.get("allow_anonymous", True) and not users:
@@ -3123,7 +3123,7 @@ def do_harden(cfg_path, name=None):
     print("\n接下来：")
     print("  1. 重启服务，加密设置才会生效。")
     print("  2. 客户端（DCS/OPC 客户端）需要改为：加密 Basic256Sha256 + 用户名密码，并在客户端里信任本服务的证书。")
-    print("  3. 建议再运行 设置防火墙.bat，只允许可信地址访问。")
+    print("  3. 建议再运行 setup-firewall.bat，只允许可信地址访问。")
     return 0
 
 
@@ -3174,7 +3174,7 @@ REMOVED_ARGS = ("--background", "--status", "--stop", "--service", "--install-se
                 "--uninstall-service", "--start-service", "--stop-service", "--service-status")
 REMOVED_NOTE = ("v2.9 起本程序改为桌面软件：已取消后台静默运行、Windows 服务和开机自启（参数 %s 不再可用）。\n"
                 "请双击 ChromExtractOPC.exe 打开主窗口，在窗口里启动/停止服务；关闭窗口即停止服务。\n"
-                "旧版本遗留的计划任务或 Windows 服务可运行 卸载.bat（管理员）清理。")
+                "旧版本遗留的计划任务或 Windows 服务可运行 uninstall.bat（管理员）清理。")
 
 
 def main(argv=None):
@@ -3566,7 +3566,7 @@ def _entry():
             if any(a.split("=", 1)[0] in CONSOLE_ONLY_ARGS for a in argv):
                 show_error_dialog("请使用命令行版",
                                   "这个功能需要在命令行窗口里输入或按 Ctrl+C 结束，窗口版程序无法使用。\n"
-                                  "请在命令提示符里运行：%s %s\n（或双击 安全管理.bat）" % (CLI_EXE, " ".join(argv)))
+                                  "请在命令提示符里运行：%s %s\n（或双击 security.bat）" % (CLI_EXE, " ".join(argv)))
                 return 2
             captured = io.StringIO()
             sys.stdout = sys.stderr = captured

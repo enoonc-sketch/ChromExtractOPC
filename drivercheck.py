@@ -206,7 +206,7 @@ def check_system(cfg=None, runner=None):
     fw = info.get("fw")
     if fw:
         items.append(_item("Windows 防火墙服务", "正常" if fw == "Running" else "注意",
-                           "状态：%s。" % fw, "" if fw == "Running" else "防火墙服务未运行，设置防火墙.bat 的来源限制不会生效。"))
+                           "状态：%s。" % fw, "" if fw == "Running" else "防火墙服务未运行，setup-firewall.bat 的来源限制不会生效。"))
     # v2.9 起是桌面软件：不再有开机自启/Windows 服务。旧版本留下的残留会在后台占用端口，提示清理。
     leftovers = []
     if info.get("task"):
@@ -215,7 +215,7 @@ def check_system(cfg=None, runner=None):
         leftovers.append("Windows 服务 ChromExtractOPC（状态 %s）" % info["svc"])
     if leftovers:
         items.append(_item("旧版后台运行残留", "注意", "检测到旧版本留下的%s。" % "、".join(leftovers),
-                           "本版本只以桌面窗口运行。请右键 卸载.bat 以管理员身份运行清理（程序和配置不会删除），"
+                           "本版本只以桌面窗口运行。请右键 uninstall.bat 以管理员身份运行清理（程序和配置不会删除），"
                            "或在管理员命令行执行：schtasks /Delete /TN ChromExtractOPC /F 和 sc delete ChromExtractOPC。"
                            "残留的后台实例会占用 OPC UA 端口，导致桌面窗口里的服务启动失败。"))
     ep = str(cfg.get("endpoint") or "")

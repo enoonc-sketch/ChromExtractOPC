@@ -80,8 +80,8 @@ class Console(unittest.TestCase):
 
 class Deployment(unittest.TestCase):
     """发布文件夹里必须有的脚本，build_exe.bat 与 CI 都要复制它们（之前漏过，导致装不上）。"""
-    REQUIRED = ["安装.bat", "卸载.bat", "启动图形界面.bat", "打开设置页面.bat", "设置防火墙.bat",
-                "安全管理.bat", "使用说明_OPCUA.md"]
+    REQUIRED = ["install.bat", "uninstall.bat", "start-gui.bat", "open-settings.bat", "setup-firewall.bat",
+                "security.bat", "OPCUA-Guide.md"]
     # v2.9 起为桌面软件：这些后台运行相关文件已删除，不能再被打包或引用
     REMOVED = ["bgrun.py", "winservice.py", "install_autostart.ps1", "后台启动.bat", "停止后台服务.bat",
                "安装为Windows服务.bat", "卸载Windows服务.bat", "安装开机自启.bat", "启动服务.bat"]
@@ -136,12 +136,12 @@ class Deployment(unittest.TestCase):
 
     def test_scripts_use_right_exe(self):
         """需要控制台/返回码的脚本用命令行版，打开窗口的脚本用窗口版。"""
-        self.assertIn("ChromExtractOPC-cli.exe --admin", self._read("安全管理.bat").decode("utf-8"))
-        inst = self._read("安装.bat").decode("utf-8")
+        self.assertIn("ChromExtractOPC-cli.exe --admin", self._read("security.bat").decode("utf-8"))
+        inst = self._read("install.bat").decode("utf-8")
         self.assertIn("ChromExtractOPC-cli.exe\" --no-pause --selftest", inst)
         self.assertIn("ChromExtractOPC-cli.exe\" --no-pause --set-watch-dir", inst)
-        self.assertIn('start "" ChromExtractOPC.exe', self._read("启动图形界面.bat").decode("utf-8"))
-        self.assertIn("--settings", self._read("打开设置页面.bat").decode("utf-8"))
+        self.assertIn('start "" ChromExtractOPC.exe', self._read("start-gui.bat").decode("utf-8"))
+        self.assertIn("--settings", self._read("open-settings.bat").decode("utf-8"))
 
 
 HIDDEN_IMPORTS = ("web_settings", "demo_data", "config_tools", "alerts", "nettest", "stability", "probes",

@@ -309,7 +309,7 @@ class LegacyLeftoverCheck(unittest.TestCase):
         left = [i for i in items if i["name"] == "旧版后台运行残留"]
         self.assertEqual(len(left), 1)
         self.assertEqual(left[0]["level"], "注意")
-        self.assertIn("卸载.bat", left[0]["fix"])
+        self.assertIn("uninstall.bat", left[0]["fix"])
         self.assertIn("计划任务", left[0]["text"])
         self.assertIn("Windows 服务", left[0]["text"])
 
