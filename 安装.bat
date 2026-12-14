@@ -53,7 +53,7 @@ icacls "%DEST%" /grant "%USERDOMAIN%\%USERNAME%:(OI)(CI)M" /T /C >nul
 
 echo.
 echo [3/5] 设置色谱数据所在的文件夹
-echo   就是存放 *_V3.db 或 .mbd 文件的文件夹，例如 D:\Maxum\Data
+echo   就是存放 *_V3.db 或 .mbd 文件的文件夹，例如 D:\Analyzer\Data
 echo   也可以稍后在程序窗口"数据与导出"页点"选择数据目录…"。
 set "WD="
 set /p "WD=请输入文件夹路径（直接回车 = 稍后在窗口里选）："
